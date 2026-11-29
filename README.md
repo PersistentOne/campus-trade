@@ -51,3 +51,5 @@ src/main/resources/static
 
 ## 演示版（无需数据库）
 `demo/build-demo.js` 会把整套页面和一个浏览器内的模拟后端打成单文件 `Trade-演示版.html`：双击即可打开，数据保存在浏览器 localStorage，默认账号 PersistentOne（免密）。重新生成：`node demo/build-demo.js`。
+
+仓库内已附带构建好的文件：[`demo/Trade-演示版.html`](demo/Trade-%E6%BC%94%E7%A4%BA%E7%89%88.html)，下载后双击即可使用。
