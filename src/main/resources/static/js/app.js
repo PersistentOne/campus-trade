@@ -991,6 +991,15 @@
         panel.className = 'suggest glass glass-thick';
         panel.id = uid;
         panel.setAttribute('role', 'listbox');
+                // 列表页筛选栏位于自身的 backdrop-filter 玻璃层内。
+        // 将联想面板提升到 body，避免嵌套 backdrop-filter 被父级玻璃截断。
+        var portal = anchor.classList.contains('filter-search-wrap');
+        if (portal) {
+            panel.classList.add('suggest-portal');
+            document.body.appendChild(panel);
+        } else {
+            anchor.appendChild(panel);
+        }
         anchor.appendChild(panel);
         input.setAttribute('role', 'combobox');
         input.setAttribute('aria-autocomplete', 'list');
