@@ -368,6 +368,22 @@ button { -webkit-appearance: none; appearance: none; }
 .owner { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-foot time { margin-left: auto; white-space: nowrap; color: var(--label-3); }
 
+/* ---------- 磁吸悬浮：仅商品卡片与商品操作按钮（不作用于导航 / Tab） ---------- */
+@media (hover: hover) and (pointer: fine) {
+    .card {
+        translate: var(--magnetic-x, 0px) var(--magnetic-y, 0px);
+        transition: translate .38s var(--ease-spring), transform .35s var(--ease-spring), box-shadow .25s;
+    }
+    .row-actions .btn, .detail .actions .btn {
+        translate: var(--magnetic-x, 0px) var(--magnetic-y, 0px);
+        transition: translate .28s var(--ease-spring), transform .2s var(--ease-spring), filter .15s, box-shadow .15s;
+    }
+    .card.is-magnetic, .row-actions .btn.is-magnetic, .detail .actions .btn.is-magnetic {
+        will-change: translate;
+    }
+}
+
+
 .skeleton { height: 330px; border-radius: 28px; background: linear-gradient(100deg, var(--fill) 30%, var(--fill-hi) 50%, var(--fill) 70%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 .skeleton-row { height: 100px; border-radius: 26px; }
 @keyframes shimmer { to { background-position: -200% 0; } }

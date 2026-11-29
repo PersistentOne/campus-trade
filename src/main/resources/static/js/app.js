@@ -959,6 +959,67 @@
     }, {passive: true});
 
 
+    /* ---------- 磁吸悬浮：只跟随商品卡片、商品操作按钮，不触碰导航与 Tab ---------- */
+    (function initMagneticHover() {
+        if (reduceMotion) return;
+        try {
+            if (!w.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+        } catch (e) { return; }
+
+        var SELECTOR = '.card, .row-actions .btn, .detail .actions .btn';
+        var current = null, raf = 0, pointX = 0, pointY = 0;
+
+        function findTarget(node) {
+            return node && node.closest ? node.closest(SELECTOR) : null;
+        }
+        function release(el) {
+            if (!el) return;
+            el.classList.remove('is-magnetic');
+            el.style.setProperty('--magnetic-x', '0px');
+            el.style.setProperty('--magnetic-y', '0px');
+        }
+        function applyPoint() {
+            raf = 0;
+            if (!current || !current.isConnected) { current = null; return; }
+            var r = current.getBoundingClientRect();
+            if (!r.width || !r.height) return;
+            var isCard = current.matches('.card');
+            var maxX = isCard ? 4 : 6;
+            var maxY = isCard ? 3.5 : 5;
+            var dx = (pointX - (r.left + r.width / 2)) / (r.width / 2);
+            var dy = (pointY - (r.top + r.height / 2)) / (r.height / 2);
+            dx = Math.max(-1, Math.min(1, dx));
+            dy = Math.max(-1, Math.min(1, dy));
+            current.style.setProperty('--magnetic-x', (dx * maxX).toFixed(2) + 'px');
+            current.style.setProperty('--magnetic-y', (dy * maxY).toFixed(2) + 'px');
+        }
+        document.addEventListener('pointermove', function (e) {
+            if (e.pointerType === 'touch') return;
+            var target = findTarget(e.target);
+            if (target !== current) {
+                release(current);
+                current = target;
+                if (current) current.classList.add('is-magnetic');
+            }
+            if (!current) return;
+            pointX = e.clientX;
+            pointY = e.clientY;
+            if (!raf) raf = requestAnimationFrame(applyPoint);
+        }, {passive: true});
+        document.addEventListener('pointerout', function (e) {
+            if (!current || (e.relatedTarget && current.contains(e.relatedTarget))) return;
+            var next = e.relatedTarget ? findTarget(e.relatedTarget) : null;
+            if (next === current) return;
+            release(current);
+            current = null;
+        }, {passive: true});
+        w.addEventListener('blur', function () {
+            if (raf) { cancelAnimationFrame(raf); raf = 0; }
+            release(current);
+            current = null;
+        });
+    })();
+
     /* ---------- 实时搜索：联想面板（分类 + 商品标题，关键字高亮，↑ ↓ Enter Esc） ---------- */
 
     /** 用淡出 → 换内容 → 淡入替换元素内容 */
@@ -991,8 +1052,7 @@
         panel.className = 'suggest glass glass-thick';
         panel.id = uid;
         panel.setAttribute('role', 'listbox');
-                // 列表页筛选栏位于自身的 backdrop-filter 玻璃层内。
-        // 将联想面板提升到 body，避免嵌套 backdrop-filter 被父级玻璃截断。
+        // 分类页筛选栏位于玻璃层内，将联想面板提升到 body，避免嵌套 backdrop-filter 截断背景模糊。
         var portal = anchor.classList.contains('filter-search-wrap');
         if (portal) {
             panel.classList.add('suggest-portal');
@@ -1000,15 +1060,30 @@
         } else {
             anchor.appendChild(panel);
         }
-        anchor.appendChild(panel);
+        function placePanel() {
+            if (!portal) return;
+            var rect = anchor.getBoundingClientRect();
+            var width = Math.min(400, Math.max(0, window.innerWidth - 32), rect.width);
+            var left = Math.max(16, Math.min(rect.right - width, window.innerWidth - width - 16));
+            panel.style.left = left + 'px';
+            panel.style.top = (rect.bottom + 12) + 'px';
+            panel.style.width = width + 'px';
+        }
         input.setAttribute('role', 'combobox');
         input.setAttribute('aria-autocomplete', 'list');
         input.setAttribute('aria-controls', uid);
         input.setAttribute('aria-expanded', 'false');
+        if (portal) {
+            window.addEventListener('resize', placePanel, {passive: true});
+            window.addEventListener('scroll', function () {
+                if (panel.classList.contains('is-open')) placePanel();
+            }, true);
+        }
 
         var items = [], active = -1, rid = 0, timer = 0, lastQ = null, composing = false, cache = {};
 
         function setOpen(v) {
+            if (v) placePanel();
             panel.classList.toggle('is-open', v);
             input.setAttribute('aria-expanded', v ? 'true' : 'false');
             if (!v) setActive(-1);
