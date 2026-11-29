@@ -1,0 +1,9 @@
+target/
+upload/
+HELP.md
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/

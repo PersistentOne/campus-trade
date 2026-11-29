@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="author" content="PersistentOne">
+    <meta name="copyright" content="唯一防伪标识：PersistentOne">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+    <title>商品详情 - 校园闲置</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2362d0ff'/%3E%3Cstop offset='1' stop-color='%230a64d8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url%28%23g%29'/%3E%3Cg transform='translate%284 4%29' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.4 4H19a1 1 0 0 1 1 1v6.6a1 1 0 0 1-.3.7l-7.4 7.4a1.5 1.5 0 0 1-2.1 0l-5.6-5.6a1.5 1.5 0 0 1 0-2.1l7.4-7.4a1 1 0 0 1 .7-.3z'/%3E%3Ccircle cx='16' cy='8' r='1.2'/%3E%3C/g%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/app.css?v=55">
+</head>
+<body>
+<div id="siteHeader"></div>
+<main class="page">
+    <div class="wrap">
+        <div id="detailBox"></div>
+    </div>
+</main>
+<div id="siteFooter"></div>
+<script src="js/app.js?v=55"></script>
+<script>
+    App.mountLayout(App.activeTab ? App.activeTab() : 'list');
+    var CATOPTS = '<option value="book">教材书籍</option><option value="electronic">数码电子</option><option value="daily">生活用品</option><option value="sport">运动器材</option><option value="clothes">服饰鞋包</option><option value="appliance">小家电</option><option value="instrument">乐器文娱</option><option value="bike">出行代步</option><option value="game">游戏玩具</option><option value="other">其他</option>';
+    var goodsId = App.query('id');
+    var wantEdit = App.query('edit') === '1';
+    var box = document.getElementById('detailBox');
+    var user = App.getUser();
+    var goods = null;
+
+
+    // 详情 <-> 编辑之间切换：直接用刚看过的这条数据同步渲染，不再先停在一个灰色骨架屏上等接口
+    function load() {
+        var hit = window.__goodsHit && String(window.__goodsHit.id) === String(goodsId) ? window.__goodsHit : null;
+        if (hit) { show(hit); return; }
+        App.api('/goods/detail', {params: {id: goodsId}}).then(function (res) { show(res.data); }).catch(function (err) {
+            box.innerHTML = '<div class="panel">' + App.emptyHtml('🫥', App.esc(err.message), '<a class="btn" href="goodsList.html">返回列表</a>') + '</div>';
+        });
+    }
+    function show(data) {
+        {
+            goods = data; window.__goodsHit = data;
+            document.title = goods.title + ' - 校园闲置';
+            var isOwner = user && String(user.id) === String(goods.userId);
+            if (wantEdit && isOwner) renderEdit();
+            else {
+                if (wantEdit) App.toast('仅发布者本人可以编辑这件物品', 'err');
+                renderView(isOwner);
+            }
+        }
+    }
+
+    /* ---------- 只读展示 ---------- */
+    function renderView(isOwner) {
+        var c = App.category(goods.category);
+        // 返回按钮的名字跟随上一页：从首页来的叫"首页"，从个人中心来的叫"个人中心"，其余是"全部闲置"
+        var pv = App.prevPath(), back = /^\/?(index\.html)?$/.test(pv.split('?')[0]) && pv ? ['index.html', '首页'] :
+            /personal/.test(pv) ? ['personal.html', '个人中心'] : ['goodsList.html', '全部闲置'];
+        var hb = pv ? ' data-history-back="1"' : '';
+        box.innerHTML =
+            '<a class="back" href="' + back[0] + '"' + hb + '>' + App.icon('back') + back[1] + '</a>' +
+            '<div class="detail">' +
+            '<div class="detail-media"><div class="media-in">' + App.mediaHtml(goods) + '</div></div>' +
+            '<div class="detail-info">' +
+            '<div class="chips">' + App.statusChip(goods.status) + '<span class="chip chip-plain">' + App.esc(c.name) + '</span></div>' +
+            '<h1>' + App.esc(goods.title) + '</h1>' +
+            '<div>' + App.priceTag(goods.price, true) + '</div>' +
+            '<dl class="group">' +
+            '<div class="group-row"><dt>发布人</dt><dd>' + App.esc(goods.ownerName || '匿名') + '</dd></div>' +
+            '<div class="group-row"><dt>发布时间</dt><dd>' + App.fmtDate(goods.createTime) + '</dd></div>' +
+            '</dl>' +
+            '<h2 class="sub-title">物品描述</h2>' +
+            '<p class="desc">' + App.esc(goods.description || '暂未填写物品说明') + '</p>' +
+            '<div class="actions">' +
+            (isOwner ? '<a class="btn btn-lg" href="goodsDetail.html?id=' + encodeURIComponent(goods.id) + '&edit=1">编辑物品</a>'
+                : '<button type="button" class="btn btn-glass btn-lg collect-btn" id="collectBtn" aria-pressed="false">' +
+                App.icon('heart') + '<span class="label"><span>收藏</span><span>已收藏</span></span></button>') +
+            '<a class="btn btn-glass btn-lg" data-back href="' + back[0] + '"' + hb + '>返回' + back[1] + '</a></div>' +
+            '</div></div>';
+        if (!isOwner) initCollect();
+    }
+
+    /* ---------- 收藏 ---------- */
+    function initCollect() {
+        var btn = document.getElementById('collectBtn');
+        var heart = btn.querySelector('svg');
+        var shown = false;        // 界面上显示的状态（乐观更新，点击立刻生效）
+        var synced = false;       // 服务器上的状态
+        var busy = false;
+        var anim = null;
+
+        function paint(animate) {
+            btn.classList.toggle('is-on', shown);
+            btn.setAttribute('aria-pressed', shown);
+            if (!animate || !heart.animate) return;
+            if (anim) anim.cancel();          // 连续点击：中断上一段，从当前状态重新开始
+            anim = shown
+                ? heart.animate([{transform: 'scale(.78)'}, {transform: 'scale(1.18)', offset: .55}, {transform: 'scale(1)'}], {duration: 320, easing: 'cubic-bezier(.23,1,.32,1)'})
+                : heart.animate([{transform: 'scale(1)'}, {transform: 'scale(.86)', offset: .4}, {transform: 'scale(1)'}], {duration: 200, easing: 'cubic-bezier(.23,1,.32,1)'});
+        }
+        paint(false);
+
+        if (user) {
+            App.api('/collect/check', {params: {userId: user.id, goodsId: goods.id}})
+                .then(function (res) {
+                    synced = res.data === true;
+                    if (!busy) { shown = synced; paint(false); }
+                }, function () {});
+        }
+
+        // 只保留"最后一次意图"：请求在途时继续点击不会排队，也不会叠出多条提示
+        function sync() {
+            if (busy || shown === synced) return;
+            busy = true;
+            var want = shown;
+            App.api(want ? '/collect/add' : '/collect/cancel', {method: 'POST', params: {userId: user.id, goodsId: goods.id}})
+                .then(function (res) {
+                    synced = want;
+                    if (shown === want) App.toast(res.msg, 'ok', 'collect');
+                })
+                .catch(function (err) {
+                    shown = synced; paint(true);      // 失败：回到服务器上的真实状态
+                    App.fail(err);
+                })
+                .then(function () { busy = false; sync(); });
+        }
+
+        btn.addEventListener('click', function () {
+            if (!App.requireLogin()) return;
+            shown = !shown;
+            paint(true);
+            sync();
+        });
+    }
+
+    /* ---------- 编辑（仅发布人） ---------- */
+    function renderEdit() {
+        // 返回按钮跟随上一页：从详情点"编辑商品"进来就回详情，从个人中心进来就回个人中心
+        var pv = App.prevPath(), fromView = /goodsDetail/.test(pv) && !/[?&]edit=1/.test(pv);
+        var backHref = fromView ? 'goodsDetail.html?id=' + encodeURIComponent(goods.id) : 'personal.html', backText = fromView ? '商品详情' : '个人中心';
+        box.innerHTML =
+            '<a class="back" href="' + backHref + '">' + App.icon('back') + backText + '</a>' +
+            '<div class="panel form-card" style="max-width:760px;margin:18px 0 0;">' +
+            '<div class="page-head"><h1 class="page-title">编辑物品</h1><span>' + App.statusChip(goods.status) + '</span></div>' +
+            '<form id="editForm" novalidate>' +
+            '<div class="field"><label for="e_title">标题</label><input class="input" id="e_title" maxlength="100"></div>' +
+            '<div class="edit-grid">' +
+            '<div class="field"><label for="e_category">分类</label><select class="select" id="e_category">' + CATOPTS + '</select></div>' +
+            '<div class="field"><label for="e_price">价格（元）</label><input class="input" id="e_price" type="number" min="0" step="0.01"></div></div>' +
+            '<div class="field"><label for="e_description">描述</label><textarea class="textarea" id="e_description" maxlength="2000"></textarea></div>' +
+            '<div class="field"><label for="e_file">图片</label>' +
+            '<label class="upload" for="e_file"><input type="file" id="e_file" accept="image/jpeg,image/png,image/gif,image/bmp,image/webp">' +
+            '<span class="edit-thumb" id="e_img">' + App.mediaHtml(goods) + '</span>' +
+            '<small>点击更换图片，保存后生效</small></label></div>' +
+            '<div class="actions">' +
+            '<button class="btn btn-lg" type="submit" id="saveBtn">保存修改</button>' +
+            (goods.status === 1 ? '<button class="btn btn-danger btn-lg" type="button" id="offlineBtn">下架</button>' : '') +
+            (goods.status === 3 ? '<button class="btn btn-soft btn-lg" type="button" id="onlineBtn">重新上架</button>' : '') +
+            '<button class="btn btn-danger btn-lg" type="button" id="deleteBtn">删除</button>' +
+            '<a class="btn btn-glass btn-lg" data-back href="' + backHref + '">返回</a></div>' +
+            '</form></div>';
+
+        document.getElementById('e_title').value = goods.title || '';
+        document.getElementById('e_category').value = goods.category || 'book';
+        document.getElementById('e_price').value = goods.price;
+        document.getElementById('e_description').value = goods.description || '';
+
+        var newImg = goods.imgUrl;
+        document.getElementById('e_file').addEventListener('change', function () {
+            var f = this.files[0];
+            if (!f) return;
+            if (f.size > 5 * 1024 * 1024) { this.value = ''; return App.toast('图片不能超过 5MB', 'err'); }
+            var fd = new FormData();
+            fd.append('file', f);
+            App.api('/upload/image', {method: 'POST', file: fd}).then(function (res) {
+                newImg = res.data;
+                document.getElementById('e_img').innerHTML = App.mediaHtml({imgUrl: newImg, category: goods.category, title: goods.title});
+                App.toast('图片已选好，别忘了保存修改', 'ok');
+            }).catch(App.fail);
+        });
+
+        document.getElementById('editForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            var title = document.getElementById('e_title').value.trim();
+            var price = document.getElementById('e_price').value;
+            if (!title) return App.toast('标题不能为空', 'err');
+            if (price === '' || Number(price) < 0) return App.toast('请填写正确的价格', 'err');
+            var save = document.getElementById('saveBtn');
+            save.disabled = true;
+            App.api('/goods/update', {method: 'POST', json: {
+                id: goods.id, userId: user.id, title: title,
+                category: document.getElementById('e_category').value,
+                price: price,
+                description: document.getElementById('e_description').value,
+                imgUrl: newImg
+            }}).then(function (res) {
+                App.toast(res.msg, 'ok');
+                goods.title = title; goods.category = document.getElementById('e_category').value; goods.price = price;
+                goods.description = document.getElementById('e_description').value; goods.imgUrl = newImg;
+                save.disabled = false;                         // 表单原地保留，不重新渲染整页
+            }).catch(function (err) { App.fail(err); save.disabled = false; });
+        });
+
+        var off = document.getElementById('offlineBtn');
+        if (off) off.addEventListener('click', confirmOffline);
+        var on = document.getElementById('onlineBtn');
+        if (on) on.addEventListener('click', function () { changeStatus('/goods/online'); });
+        var del = document.getElementById('deleteBtn');
+        if (del) del.addEventListener('click', function () {
+            App.confirm('永久删除这件物品？', '删除后无法恢复，将同时从收藏和列表中移除。', '删除', true).then(function (ok) {
+                if (!ok) return;
+                App.api('/goods/delete', {method: 'POST', params: {id: goods.id, userId: user.id}})
+                    .then(function (res) {
+                        App.toast(res.msg, 'ok');
+                        if (App.bump) App.bump();
+                        window.__goodsHit = null;
+                        if (App.prevPath()) history.back();
+                        else App.go('personal.html', {replace: true});
+                    }).catch(App.fail);
+            });
+        });
+    }
+
+    /** 上 / 下架：只更新状态标签和这一个按钮，表单里正在编辑的内容原样保留 */
+    var statusBusy = false;
+    function changeStatus(path) {
+        if (statusBusy) return;
+        statusBusy = true;
+        App.api(path, {method: 'POST', params: {id: goods.id, userId: user.id}})
+            .then(function (res) {
+                App.toast(res.msg, 'ok');
+                goods.status = path === '/goods/offline' ? 3 : 1;
+                var ps = App.getPageState('personal');            // 个人中心缓存里的这一行同步改掉，返回时不会先显示过期的状态
+                if (ps && ps.mine) ps.mine.forEach(function (g) { if (String(g.id) === String(goods.id)) g.status = goods.status; });
+                if (ps) ps.rev = App.rev();
+                var head = box.querySelector('.page-head > span'), acts = box.querySelector('.actions');
+                if (head) { head.innerHTML = App.statusChip(goods.status); App.pulse(head.firstChild, 'swap-in'); }
+                var old = document.getElementById('offlineBtn') || document.getElementById('onlineBtn');
+                if (old) {
+                    var nb = document.createElement('button');
+                    nb.type = 'button';
+                    if (goods.status === 3) { nb.id = 'onlineBtn'; nb.className = 'btn btn-soft btn-lg swap-in'; nb.textContent = '重新上架'; nb.addEventListener('click', function () { changeStatus('/goods/online'); }); }
+                    else { nb.id = 'offlineBtn'; nb.className = 'btn btn-danger btn-lg swap-in'; nb.textContent = '下架'; nb.addEventListener('click', confirmOffline); }
+                    old.replaceWith(nb);
+                }
+            })
+            .catch(App.fail)
+            .then(function () { statusBusy = false; });
+    }
+    function confirmOffline() {
+        App.confirm('下架这件物品？', '下架后将不再展示在首页和列表中，随时可以重新上架。', '下架', true).then(function (ok) {
+            if (ok) changeStatus('/goods/offline');
+        });
+    }
+
+    if (!goodsId) {
+        App.go('goodsList.html', {replace: true});
+    } else {
+        load();
+    }
+</script>
+</body>
+</html>

@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="author" content="PersistentOne">
+    <meta name="copyright" content="唯一防伪标识：PersistentOne">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+    <title>全部闲置 - 校园闲置</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2362d0ff'/%3E%3Cstop offset='1' stop-color='%230a64d8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url%28%23g%29'/%3E%3Cg transform='translate%284 4%29' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.4 4H19a1 1 0 0 1 1 1v6.6a1 1 0 0 1-.3.7l-7.4 7.4a1.5 1.5 0 0 1-2.1 0l-5.6-5.6a1.5 1.5 0 0 1 0-2.1l7.4-7.4a1 1 0 0 1 .7-.3z'/%3E%3Ccircle cx='16' cy='8' r='1.2'/%3E%3C/g%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/app.css?v=55">
+</head>
+<body>
+<div id="siteHeader"></div>
+<main class="page">
+    <div class="wrap">
+        <div class="page-head">
+            <h1 class="page-title">全部闲置</h1>
+            <span class="total">共 <b id="totalNum">0</b> 件在售</span>
+        </div>
+
+        <div class="filter glass">
+            <div class="filter-cats" id="cats" role="group" aria-label="按分类筛选"></div>
+            <div class="filter-search-wrap" id="searchWrap">
+                <form class="filter-search" id="searchForm" role="search">
+                    <i data-icon="search"></i>
+                    <label class="sr-only" for="name">搜索物品</label>
+                    <input id="name" type="search" placeholder="搜索标题或描述" maxlength="30" autocomplete="off">
+                    <button class="sr-only" type="submit">搜索</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="waterfall" id="goodsContainer"></div>
+        <div class="wf-status" id="wfStatus"></div>
+    </div>
+</main>
+<div id="siteFooter"></div>
+<script src="js/app.js?v=55"></script>
+<script>
+    App.mountLayout('list');
+
+    var PAGE_SIZE = 12;
+    var state = {
+        category: App.query('category'),
+        name: App.query('name'),
+        items: [],
+        pageNum: 0,
+        pages: 1,
+        total: 0,
+        hasMore: false,
+        loading: false,
+        reqId: 0
+    };
+    var catsEl = document.getElementById('cats');
+    var nameEl = document.getElementById('name');
+    var container = document.getElementById('goodsContainer');
+    var statusEl = document.getElementById('wfStatus');
+    var totalEl = document.getElementById('totalNum');
+    nameEl.value = state.name;
+
+    var catPill;
+    function renderCats() {
+        var items = [['', '全部']].concat(Object.keys(App.CATEGORIES).map(function (k) {
+            return [k, App.CATEGORIES[k].icon + ' ' + App.CATEGORIES[k].name];
+        }));
+        catsEl.innerHTML = items.map(function (it) {
+            return '<button type="button" data-k="' + it[0] + '" aria-pressed="' + (state.category === it[0]) + '">' + it[1] + '</button>';
+        }).join('');
+        catPill = App.pill(catsEl, '[aria-pressed="true"]');
+    }
+
+    function getColCount() {
+        var w = window.innerWidth;
+        if (w >= 1080) return 4;
+        if (w >= 721) return 3;
+        return 2;
+    }
+
+    var curCols = 0;
+    function ensureCols() {
+        var n = getColCount();
+        if (curCols === n && container.querySelectorAll('.wf-col').length === n) return;
+        curCols = n;
+        container.innerHTML = '';
+        for (var i = 0; i < n; i++) {
+            var col = document.createElement('div');
+            col.className = 'wf-col';
+            container.appendChild(col);
+        }
+    }
+
+    function appendCards(list) {
+        ensureCols();
+        var cols = container.querySelectorAll('.wf-col');
+        var tmp = document.createElement('div');
+        list.forEach(function (item) {
+            tmp.innerHTML = App.cardHtml(item);
+            var card = tmp.firstElementChild;
+            if (!card) return;
+            var best = cols[0], minH = cols[0].offsetHeight;
+            for (var i = 1; i < cols.length; i++) {
+                if (cols[i].offsetHeight < minH) {
+                    minH = cols[i].offsetHeight;
+                    best = cols[i];
+                }
+            }
+            best.appendChild(card);
+        });
+    }
+
+    function renderAll(list) {
+        if (!list.length) {
+            curCols = 0;
+            container.innerHTML = App.emptyHtml('🔍', '暂无符合条件的闲置，换个关键词或分类看看');
+            return;
+        }
+        curCols = 0;
+        appendCards(list);
+    }
+
+    function updateStatus() {
+        if (state.loading) {
+            statusEl.innerHTML = '<span class="wf-spinner"></span><span>正在加载更多…</span>';
+        } else if (state.hasMore) {
+            statusEl.innerHTML = '<button type="button" class="btn btn-glass btn-sm" id="loadMoreBtn">加载更多</button>';
+        } else if (state.items.length) {
+            statusEl.innerHTML = '<span>已显示全部 ' + state.total + ' 件闲置</span>';
+        } else {
+            statusEl.innerHTML = '';
+        }
+    }
+
+    statusEl.addEventListener('click', function (e) {
+        if (e.target && e.target.id === 'loadMoreBtn' && state.hasMore && !state.loading) {
+            loadPage(state.pageNum + 1, true);
+        }
+    });
+
+    function loadPage(pageNum, append) {
+        var rid = ++state.reqId;
+        state.loading = true;
+        if (!append) {
+            if (container.querySelector('.card')) container.classList.add('is-loading');
+            else {
+                curCols = 0;
+                var skCols = getColCount();
+                container.innerHTML = '';
+                for (var c = 0; c < skCols; c++) {
+                    var col = document.createElement('div');
+                    col.className = 'wf-col';
+                    col.innerHTML = App.skeletons(2);
+                    container.appendChild(col);
+                }
+            }
+        }
+        updateStatus();
+
+        App.api('/goods/list', {params: {category: state.category, name: state.name, pageNum: pageNum, pageSize: PAGE_SIZE}})
+            .then(function (res) {
+                if (rid !== state.reqId) return;
+                var page = res.data;
+                state.loading = false;
+                state.pageNum = page.pageNum || pageNum;
+                state.pages = page.pages || 1;
+                state.total = page.total || 0;
+                state.hasMore = state.pageNum < state.pages;
+                container.classList.remove('is-loading');
+                if (append) {
+                    var more = page.list || [];
+                    state.items = state.items.concat(more);
+                    if (more.length) appendCards(more);
+                } else {
+                    totalEl.textContent !== undefined && App.countTo(totalEl, state.total);
+                    state.items = page.list || [];
+                    renderAll(state.items);
+                }
+                updateStatus();
+            })
+            .catch(function (err) {
+                if (rid !== state.reqId) return;
+                state.loading = false;
+                container.classList.remove('is-loading');
+                if (!append) {
+                    curCols = 0;
+                    container.innerHTML = App.emptyHtml('📡', App.esc(err.message));
+                }
+                updateStatus();
+            });
+    }
+
+    function syncUrl() {
+        var qs = new URLSearchParams();
+        if (state.category) qs.set('category', state.category);
+        if (state.name) qs.set('name', state.name);
+        var path = 'goodsList.html' + (qs.toString() ? '?' + qs.toString() : '');
+        try { history.replaceState(history.state, '', window.__DEMO__ ? '#/' + path : path); } catch (e) {}
+    }
+
+    catsEl.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-k]');
+        if (!b || b.getAttribute('data-k') === state.category) return;
+        state.category = b.getAttribute('data-k');
+        Array.prototype.forEach.call(catsEl.querySelectorAll('[data-k]'), function (x) {
+            x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+        });
+        catPill.update(true);
+        syncUrl();
+        loadPage(1, false);
+    });
+
+    // 实时搜索：当前分类下的结果随输入同步刷新，同时给出联想
+    function setCategory(k) {
+        if (k === state.category) return;
+        state.category = k;
+        Array.prototype.forEach.call(catsEl.querySelectorAll('[data-k]'), function (x) {
+            x.setAttribute('aria-pressed', x.getAttribute('data-k') === k ? 'true' : 'false');
+        });
+        catPill.update(true);
+        syncUrl();
+        loadPage(1, false);
+    }
+    function applyName(q) {
+        if (q === state.name) return;
+        state.name = q;
+        loadPage(1, false);
+    }
+    App.liveSearch(nameEl, document.getElementById('searchWrap'), {
+        onQuery: applyName,
+        onCategory: function (k) { nameEl.value = ''; state.name = ''; if (k === state.category) loadPage(1, false); else setCategory(k); }
+    });
+    document.getElementById('searchForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        applyName(nameEl.value.trim());
+    });
+
+    function onResize() {
+        if (!container.isConnected) return;
+        if (state.items.length && getColCount() !== curCols) {
+            container.classList.add('no-img-fade');
+            renderAll(state.items);
+        }
+    }
+    window.addEventListener('resize', onResize);
+
+    var io = null;
+    if (window.IntersectionObserver) {
+        io = new IntersectionObserver(function (entries) {
+            if (entries[0] && entries[0].isIntersecting && state.hasMore && !state.loading) {
+                loadPage(state.pageNum + 1, true);
+            }
+        }, {rootMargin: '400px 0px'});
+        io.observe(statusEl);
+    }
+
+    App.onLeave(function () {
+        window.removeEventListener('resize', onResize);
+        if (io) io.disconnect();
+        App.setPageState('list', {
+            category: state.category,
+            name: state.name,
+            items: state.items,
+            pageNum: state.pageNum,
+            pages: state.pages,
+            total: state.total,
+            hasMore: state.hasMore,
+            y: window.scrollY,
+            rev: App.rev()
+        });
+    });
+
+    // 从详情退出：恢复离开前的分类和搜索词（地址栏里没有这些参数，不能拿地址去比）
+    var saved = App.isBack() ? App.getPageState('list') : null;
+    if (saved && saved.items) {
+        state.category = saved.category || '';
+        state.name = saved.name || '';
+        nameEl.value = state.name;
+    } else {
+        saved = null;
+    }
+    renderCats();
+
+    if (saved) {
+        var mainEl = document.querySelector('main');
+        if (mainEl) mainEl.classList.add('is-restored');
+        container.classList.add('no-img-fade');
+        state.items = saved.items;
+        state.pageNum = saved.pageNum || 1;
+        state.pages = saved.pages || 1;
+        state.total = saved.total || saved.items.length;
+        state.hasMore = !!saved.hasMore;
+        totalEl.textContent = state.total;
+        renderAll(state.items);
+        updateStatus();
+        if (saved.y) window.scrollTo(0, saved.y);
+        if (saved.rev !== App.rev()) loadPage(1, false);   // 商品有过写操作（api 统一标记）才重拉
+    } else {
+        loadPage(1, false);
+    }
+</script>
+</body>
+</html>

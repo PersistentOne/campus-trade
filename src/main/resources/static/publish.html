@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="author" content="PersistentOne">
+    <meta name="copyright" content="唯一防伪标识：PersistentOne">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+    <title>发布物品 - 校园闲置</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2362d0ff'/%3E%3Cstop offset='1' stop-color='%230a64d8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url%28%23g%29'/%3E%3Cg transform='translate%284 4%29' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.4 4H19a1 1 0 0 1 1 1v6.6a1 1 0 0 1-.3.7l-7.4 7.4a1.5 1.5 0 0 1-2.1 0l-5.6-5.6a1.5 1.5 0 0 1 0-2.1l7.4-7.4a1 1 0 0 1 .7-.3z'/%3E%3Ccircle cx='16' cy='8' r='1.2'/%3E%3C/g%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/app.css?v=55">
+</head>
+<body>
+<div id="siteHeader"></div>
+<main class="page">
+    <div class="wrap">
+        <div class="panel form-card">
+            <h1 class="page-title form-title">发布闲置物品</h1>
+            <form id="publishForm" novalidate>
+                <div class="field">
+                    <label for="title">标题 <span class="req">*</span></label>
+                    <input class="input" id="title" maxlength="100" placeholder="例如：二手高数教材（同济第七版）">
+                </div>
+                <div class="edit-grid">
+                    <div class="field">
+                        <label for="category">分类</label>
+                        <select class="select" id="category"><option value="book">教材书籍</option><option value="electronic">数码电子</option><option value="daily">生活用品</option><option value="sport">运动器材</option><option value="clothes">服饰鞋包</option><option value="appliance">小家电</option><option value="instrument">乐器文娱</option><option value="bike">出行代步</option><option value="game">游戏玩具</option><option value="other">其他</option></select>
+                    </div>
+                    <div class="field">
+                        <label for="price">价格（元） <span class="req">*</span></label>
+                        <input class="input" id="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="填 0 表示免费赠送">
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="description">描述</label>
+                    <textarea class="textarea" id="description" maxlength="2000" placeholder="说说新旧程度、使用感受、入手时间或方便交易的地点…"></textarea>
+                </div>
+                <div class="field">
+                    <label for="imageFile">图片（选填）</label>
+                    <label class="upload" id="uploadBox">
+                        <input type="file" id="imageFile" accept="image/jpeg,image/png,image/gif,image/bmp,image/webp">
+                        <span class="upload-in" id="uploadInner"><i data-icon="image"></i><span>点击选择图片</span><small>支持 jpg / png / gif / bmp / webp，不超过 5MB</small></span>
+                    </label>
+                </div>
+                <button class="btn btn-lg btn-block" type="submit" id="submitBtn">发布</button>
+            </form>
+        </div>
+    </div>
+</main>
+<div id="siteFooter"></div>
+<script src="js/app.js?v=55"></script>
+<script>
+    App.mountLayout('publish');
+    var user = App.requireLogin();
+
+    var MAX = 5 * 1024 * 1024;
+    var fileEl = document.getElementById('imageFile');
+    var inner = document.getElementById('uploadInner');
+    var DEFAULT_INNER = inner.innerHTML;
+
+    fileEl.addEventListener('change', function () {
+        var f = fileEl.files[0];
+        if (!f) { inner.innerHTML = DEFAULT_INNER; return; }
+        if (f.size > MAX) {
+            fileEl.value = '';
+            inner.innerHTML = DEFAULT_INNER;
+            return App.toast('图片不能超过 5MB', 'err');
+        }
+        var reader = new FileReader();
+        reader.onload = function (e) {
+            inner.innerHTML = '<img alt="预览"><small>点击更换图片</small>';
+            inner.querySelector('img').src = e.target.result;
+            App.pulse(inner, 'swap-in');
+        };
+        reader.readAsDataURL(f);
+    });
+
+    var btn = document.getElementById('submitBtn');
+    document.getElementById('publishForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var title = document.getElementById('title').value.trim();
+        var price = document.getElementById('price').value.trim();
+        if (!title) return App.toast('先给物品起个标题吧', 'err');
+        if (price === '' || Number(price) < 0) return App.toast('请填写有效价格（0 表示免费赠送）', 'err');
+
+        btn.disabled = true;
+        btn.textContent = '发布中…';
+
+        // 先上传图片拿到路径，再提交商品信息
+        var upload = Promise.resolve('');
+        if (fileEl.files[0]) {
+            var fd = new FormData();
+            fd.append('file', fileEl.files[0]);
+            upload = App.api('/upload/image', {method: 'POST', file: fd}).then(function (res) { return res.data; });
+        }
+        upload.then(function (imgUrl) {
+            return App.api('/goods/add', {method: 'POST', form: {
+                userId: user.id,
+                title: title,
+                category: document.getElementById('category').value,
+                price: price,
+                description: document.getElementById('description').value.trim(),
+                imgUrl: imgUrl
+            }});
+        }).then(function () {
+            App.toast('发布成功', 'ok');
+            setTimeout(function () { App.go('personal.html'); }, 600);
+        }).catch(function (err) {
+            App.fail(err);
+            btn.disabled = false;
+            btn.textContent = '发布';
+        });
+    });
+</script>
+</body>
+</html>

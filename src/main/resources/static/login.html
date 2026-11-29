@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="author" content="PersistentOne">
+    <meta name="copyright" content="唯一防伪标识：PersistentOne">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+    <title>登录 - 校园闲置</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2362d0ff'/%3E%3Cstop offset='1' stop-color='%230a64d8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url%28%23g%29'/%3E%3Cg transform='translate%284 4%29' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.4 4H19a1 1 0 0 1 1 1v6.6a1 1 0 0 1-.3.7l-7.4 7.4a1.5 1.5 0 0 1-2.1 0l-5.6-5.6a1.5 1.5 0 0 1 0-2.1l7.4-7.4a1 1 0 0 1 .7-.3z'/%3E%3Ccircle cx='16' cy='8' r='1.2'/%3E%3C/g%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/app.css?v=55">
+</head>
+<body>
+<div id="siteHeader"></div>
+<main class="page">
+    <div class="wrap">
+        <section class="auth glass glass-thick">
+            <span class="logo logo-lg"><i data-icon="tag"></i></span>
+            <h1>登录</h1>
+            <p class="sub">登录后即可发布闲置、管理收藏。</p>
+            <form id="loginForm" novalidate>
+                <div class="field">
+                    <label for="username">用户名 / 学号</label>
+                    <input class="input" id="username" placeholder="输入用户名或学号（如 PersistentOne）" autocomplete="username" required>
+                </div>
+                <div class="field">
+                    <label for="password">密码（PersistentOne 免密可留空）</label>
+                    <input class="input" id="password" type="password" placeholder="免密账号可直接留空" autocomplete="current-password">
+                </div>
+                <button class="btn btn-lg btn-block" type="submit" id="loginBtn">登录</button>
+            </form>
+            <p class="auth-foot">还没有账号？<a href="register.html">注册</a></p>
+            <p class="demo-hint">默认账号 PersistentOne，免密登录</p>
+        </section>
+    </div>
+</main>
+<div id="siteFooter"></div>
+<script src="js/app.js?v=55"></script>
+<script>
+    App.mountLayout('');
+    if (App.getUser()) App.go('personal.html', {replace: true});
+
+    var btn = document.getElementById('loginBtn');
+    document.getElementById('loginForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var username = document.getElementById('username').value.trim();
+        var password = document.getElementById('password').value;
+        if (!username) return App.toast('请输入用户名或学号', 'err');
+        btn.disabled = true;
+        App.api('/user/login', {method: 'POST', form: {username: username, password: password}})
+            .then(function (res) {
+                App.setUser(res.data);
+                App.go(App.safeRedirect(App.query('redirect')), {replace: true});
+            })
+            .catch(function (err) {
+                App.fail(err);
+                btn.disabled = false;
+            });
+    });
+</script>
+</body>
+</html>

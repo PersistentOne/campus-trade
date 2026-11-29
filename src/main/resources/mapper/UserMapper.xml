@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="lvtc.edu.trade.mapper.UserMapper">
+
+    <sql id="userColumns">id, username, student_id, password, phone, create_time, status</sql>
+
+    <insert id="insertUser" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO `user` (username, password, phone, create_time, status)
+        VALUES (#{username}, #{password}, #{phone}, NOW(), IFNULL(#{status}, 1))
+    </insert>
+
+    <select id="selectByUsername" resultType="lvtc.edu.trade.entity.User">
+        SELECT <include refid="userColumns"/>
+        FROM `user`
+        WHERE username = #{username} OR student_id = #{username}
+    </select>
+
+    <update id="updatePassword">
+        UPDATE `user` SET password = #{password} WHERE id = #{id}
+    </update>
+
+</mapper>

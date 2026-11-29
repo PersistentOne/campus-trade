@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="author" content="PersistentOne">
+    <meta name="copyright" content="唯一防伪标识：PersistentOne">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+    <title>个人中心 - 校园闲置</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2362d0ff'/%3E%3Cstop offset='1' stop-color='%230a64d8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url%28%23g%29'/%3E%3Cg transform='translate%284 4%29' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.4 4H19a1 1 0 0 1 1 1v6.6a1 1 0 0 1-.3.7l-7.4 7.4a1.5 1.5 0 0 1-2.1 0l-5.6-5.6a1.5 1.5 0 0 1 0-2.1l7.4-7.4a1 1 0 0 1 .7-.3z'/%3E%3Ccircle cx='16' cy='8' r='1.2'/%3E%3C/g%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/app.css?v=55">
+</head>
+<body>
+<div id="siteHeader"></div>
+<main class="page">
+    <div class="wrap">
+        <section class="panel profile">
+            <span class="avatar avatar-lg" id="avatar">U</span>
+            <div class="grow">
+                <h1 id="userName">-</h1>
+                <p class="muted" id="userInfo"></p>
+            </div>
+            <a class="btn btn-lg" href="publish.html">发布新物品</a>
+        </section>
+
+        <div class="segmented" role="tablist">
+            <button type="button" role="tab" id="tabMine" aria-selected="true">我发布的<span class="count" id="cntMine"></span></button>
+            <button type="button" role="tab" id="tabCollect" aria-selected="false">我的收藏<span class="count" id="cntCollect"></span></button>
+        </div>
+
+        <div id="mineList" role="tabpanel"></div>
+        <div id="collectList" role="tabpanel" hidden></div>
+    </div>
+</main>
+<div id="siteFooter"></div>
+<script src="js/app.js?v=55"></script>
+<script>
+    var activeTab = 'mine', mineData = null, collectData = null, syncing = false, mineEpoch = 0, busy = {}, mineMap = {};
+    var saved = App.isBack() ? App.getPageState('personal') : null;
+
+    /* ---------- 分段控件 ---------- */
+    function switchTab(which) {
+        activeTab = which === 'collect' ? 'collect' : 'mine';
+        var mine = activeTab === 'mine';
+        document.getElementById('tabMine').setAttribute('aria-selected', mine);
+        document.getElementById('tabCollect').setAttribute('aria-selected', !mine);
+        document.getElementById('mineList').hidden = !mine;
+        document.getElementById('collectList').hidden = mine;
+    }
+
+    if (saved && saved.tab) switchTab(saved.tab);
+    App.mountLayout('me');
+    var user = App.requireLogin();
+
+    if (user) {
+        var av = document.getElementById('avatar');
+        av.textContent = Array.from(user.username || 'U')[0].toUpperCase();
+        av.setAttribute('style', App.avatarStyle(user.username));
+        document.getElementById('userName').textContent = user.username;
+        document.getElementById('userInfo').textContent = '用户 ID ' + user.id + (user.phone ? ' · 手机号 ' + user.phone : '');
+        App.onLeave(function () {
+            App.setPageState('personal', {tab: activeTab, mine: mineData, collect: collectData, y: window.scrollY, rev: App.rev()});
+        });
+        if (saved && saved.mine) { document.getElementById('mineList').classList.add('no-img-fade'); renderMine(saved.mine); }
+        if (saved && saved.collect) { document.getElementById('collectList').classList.add('no-img-fade'); renderCollect(saved.collect); }
+        if (saved && saved.y) window.scrollTo(0, saved.y);
+        // 缓存早于最近一次写操作（比如在详情页下架过）：先别让人点缓存里过期的按钮，等刷新完再放开
+        if (saved && saved.mine && saved.rev !== App.rev()) syncing = true;
+        loadMine(!!(saved && saved.mine));
+        loadCollect(!!(saved && saved.collect));
+    }
+    document.getElementById('tabMine').addEventListener('click', function () { switchTab('mine'); });
+    document.getElementById('tabCollect').addEventListener('click', function () { switchTab('collect'); });
+
+    /* ---------- 渲染 ---------- */
+    function rowHtml(item, metaExtra, actions) {
+        return '<article class="row" data-gid="' + item.id + '">' +
+            '<a class="row-thumb" href="goodsDetail.html?id=' + item.id + '">' + App.mediaHtml(item) + '</a>' +
+            '<div><div class="row-title" title="' + App.esc(item.title) + '">' + App.esc(item.title) + '</div>' +
+            '<div class="row-meta">' + App.priceTag(item.price) + App.statusChip(item.status) +
+            '<span>' + App.esc(App.category(item.category).name) + '</span>' + metaExtra + '</div></div>' +
+            '<div class="row-actions">' + actions + '</div></article>';
+    }
+
+    // （mineMap 已在脚本顶部声明：缓存还原会在这行之前就调用 renderMine，若在此处才声明并赋值，会把刚建好的映射清空，导致上 / 下架后行不更新）
+    function mineActions(g) {
+        return '<a class="btn btn-glass btn-sm" href="goodsDetail.html?id=' + g.id + '&edit=1">编辑</a>' +
+            (g.status === 1 ? '<button type="button" class="btn btn-danger btn-sm" data-act="offline" data-id="' + g.id + '">下架</button>' : '') +
+            (g.status === 3 ? '<button type="button" class="btn btn-soft btn-sm" data-act="online" data-id="' + g.id + '">重新上架</button>' : '') +
+            '<button type="button" class="btn btn-danger btn-sm" data-act="delete" data-id="' + g.id + '">删除</button>';
+    }
+    /** 上 / 下架：只替换这一行的状态标签和按钮，其余内容原地不动（不重新请求、不出现骨架屏） */
+    function patchMine(id, status) {
+        var g = mineMap[id], row = document.querySelector('#mineList .row[data-gid="' + id + '"]');
+        if (!g || !row) return;
+        g.status = status;
+        var chip = row.querySelector('.row-meta .chip'), acts = row.querySelector('.row-actions');
+        if (chip) { chip.outerHTML = App.statusChip(status); chip = row.querySelector('.row-meta .chip'); App.pulse(chip, 'swap-in'); }
+        if (acts) { acts.innerHTML = mineActions(g); Array.prototype.forEach.call(acts.querySelectorAll('[data-act]'), function (b) { App.pulse(b, 'swap-in'); }); }
+    }
+
+    function renderMine(list) {
+        mineData = list;
+        var el = document.getElementById('mineList');
+        document.getElementById('cntMine').textContent = list.length;
+        if (!list.length) {
+            el.innerHTML = '<div class="panel">' + App.emptyHtml('📦', '还没有发布过闲置，有空置好物不妨挂出来', '<a class="btn" href="publish.html">去发布</a>') + '</div>';
+            return;
+        }
+        mineMap = {};
+        el.innerHTML = '<div class="list">' + list.map(function (g) {
+            mineMap[g.id] = g;
+            return rowHtml(g, '<span>' + App.fmtDate(g.createTime) + '</span>', mineActions(g));
+        }).join('') + '</div>';
+    }
+
+    function renderCollect(list) {
+        collectData = list;
+        var el = document.getElementById('collectList');
+        document.getElementById('cntCollect').textContent = list.length;
+        if (!list.length) {
+            el.innerHTML = '<div class="panel">' + App.emptyHtml('♡', '还没有收藏心仪的物品，去逛逛吧', '<a class="btn" href="goodsList.html">逛逛闲置</a>') + '</div>';
+            return;
+        }
+        el.innerHTML = '<div class="list">' + list.map(function (g) {
+            var actions = '<a class="btn btn-glass btn-sm" href="goodsDetail.html?id=' + g.id + '">查看</a>' +
+                '<button type="button" class="btn btn-glass btn-sm" data-act="uncollect" data-id="' + g.id + '">取消收藏</button>';
+            return rowHtml(g, '<span>发布人 ' + App.esc(g.ownerName || '匿名') + '</span>', actions);
+        }).join('') + '</div>';
+    }
+
+    function loadMine(silent) {
+        var el = document.getElementById('mineList');
+        if (!silent) el.innerHTML = App.skeletons(2, 'skeleton-row');
+        var ep = mineEpoch;
+        App.api('/goods/myList', {params: {userId: user.id}}).then(function (res) {
+            syncing = false;
+            if (ep !== mineEpoch) return;        // 请求期间本地已经发生过上 / 下架：这份结果是旧的，丢弃，避免把刚更新的状态改回去
+            var list = res.data || [];
+            if (silent && mineData && JSON.stringify(list) === JSON.stringify(mineData)) return;
+            renderMine(list);
+        }).catch(function (err) {
+            syncing = false;
+            if (!silent) el.innerHTML = '<div class="panel">' + App.emptyHtml('📡', App.esc(err.message)) + '</div>';
+        });
+    }
+
+    function loadCollect(silent) {
+        var el = document.getElementById('collectList');
+        App.api('/collect/myList', {params: {userId: user.id}}).then(function (res) {
+            var list = res.data || [];
+            if (silent && collectData && JSON.stringify(list) === JSON.stringify(collectData)) return;
+            renderCollect(list);
+        }).catch(function (err) {
+            if (!silent) el.innerHTML = '<div class="panel">' + App.emptyHtml('📡', App.esc(err.message)) + '</div>';
+        });
+    }
+
+    /* ---------- 操作（事件委托） ---------- */
+    document.querySelector('main').addEventListener('click', function (e) {
+        var link = e.target.closest ? e.target.closest('a[href*="goodsDetail.html"]') : null;
+        if (link) {
+            var row = link.closest('.row[data-gid]');
+            var gid = row && row.getAttribute('data-gid');
+            if (gid && mineMap[gid]) window.__goodsHit = mineMap[gid];
+        }
+        var b = e.target.closest('[data-act]');
+        if (!b) return;
+        var id = b.getAttribute('data-id'), act = b.getAttribute('data-act');
+        if (syncing && (act === 'offline' || act === 'online' || act === 'delete')) return;
+        if (act === 'offline') {
+            App.confirm('下架这件物品？', '下架后将不再展示在首页和列表中，随时可以重新上架。', '下架', true).then(function (ok) {
+                if (ok) run('/goods/offline', {id: id, userId: user.id}, function () { patchMine(id, 3); }, 'g' + id);
+            });
+        } else if (act === 'online') {
+            run('/goods/online', {id: id, userId: user.id}, function () { patchMine(id, 1); }, 'g' + id);
+        } else if (act === 'delete') {
+            App.confirm('永久删除这件物品？', '删除后无法恢复，将同时从收藏和列表中移除。', '删除', true).then(function (ok) {
+                if (ok) run('/goods/delete', {id: id, userId: user.id}, function () { dropMine(b, id); }, 'g' + id);
+            });
+        } else if (act === 'uncollect') {
+            run('/collect/cancel', {userId: user.id, goodsId: id}, function () { if (collectData) collectData = collectData.filter(function (g) { return String(g.id) !== String(id); }); dropCollect(b); });
+        }
+    });
+
+    /** 删除我发布的：这一行收起离开并同步计数与缓存 */
+    function dropMine(btn, id) {
+        var row = btn.closest('.row');
+        delete mineMap[id];
+        if (mineData) mineData = mineData.filter(function (g) { return String(g.id) !== String(id); });
+        if (collectData) collectData = collectData.filter(function (g) { return String(g.id) !== String(id); });
+        App.removeRow(btn, function () {
+            if (row && row.parentNode) row.parentNode.removeChild(row);
+            var left = document.querySelectorAll('#mineList .row').length;
+            document.getElementById('cntMine').textContent = left;
+            if (!left) document.getElementById('mineList').innerHTML = '<div class="panel swap-in">' + App.emptyHtml('📦', '还没有发布过闲置，有空置好物不妨挂出来', '<a class="btn" href="publish.html">去发布</a>') + '</div>';
+        });
+    }
+
+    /** 取消收藏：这一行收起离开，其余行补位；全部取消后再显示空状态，不重新加载 */
+    function dropCollect(btn) {
+        var row = btn.closest('.row');
+        App.removeRow(btn, function () {
+            if (row && row.parentNode) row.parentNode.removeChild(row);
+            var left = document.querySelectorAll('#collectList .row').length;
+            document.getElementById('cntCollect').textContent = left;
+            if (!left) document.getElementById('collectList').innerHTML = '<div class="panel swap-in">' + App.emptyHtml('♡', '还没有收藏心仪的物品，去逛逛吧', '<a class="btn" href="goodsList.html">逛逛闲置</a>') + '</div>';
+        });
+    }
+
+    function run(path, params, after, key) {
+        if (key) { if (busy[key]) return; busy[key] = 1; }     // 同一件商品的操作进行中，重复点击直接忽略（否则第二次请求会因"当前状态不能执行"报错）
+        mineEpoch++;
+        App.api(path, {method: 'POST', params: params})
+            .then(function (res) { mineEpoch++; App.toast(res.msg, 'ok'); after(); })
+            .catch(function (err) {
+                App.fail(err);
+                if (key && !err.network) loadMine(true);          // 服务器说状态不对：说明界面上的状态过期了，静默同步一次
+            })
+            .then(function () { if (key) busy[key] = 0; });
+    }
+</script>
+</body>
+</html>

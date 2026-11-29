@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="author" content="PersistentOne">
+    <meta name="copyright" content="唯一防伪标识：PersistentOne">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+    <title>校园闲置 - 同学之间的二手交易</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2362d0ff'/%3E%3Cstop offset='1' stop-color='%230a64d8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url%28%23g%29'/%3E%3Cg transform='translate%284 4%29' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.4 4H19a1 1 0 0 1 1 1v6.6a1 1 0 0 1-.3.7l-7.4 7.4a1.5 1.5 0 0 1-2.1 0l-5.6-5.6a1.5 1.5 0 0 1 0-2.1l7.4-7.4a1 1 0 0 1 .7-.3z'/%3E%3Ccircle cx='16' cy='8' r='1.2'/%3E%3C/g%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/app.css?v=55">
+</head>
+<body>
+<div id="siteHeader"></div>
+<main>
+    <section class="hero">
+        <div class="wrap">
+            <h1>你用不上的，<br>正好有同学在找</h1>
+            <p class="lead">同校同学间的闲置流转，当面验货、当面交易更安心。</p>
+            <div class="search-wrap" id="searchWrap">
+                <form class="search glass" id="homeSearch" action="goodsList.html" method="get" role="search">
+                    <i data-icon="search"></i>
+                    <label class="sr-only" for="q">搜索物品</label>
+                    <input id="q" name="name" type="search" placeholder="搜索教材、耳机、自行车…" maxlength="30" autocomplete="off">
+                    <button class="btn" type="submit">搜索</button>
+                </form>
+            </div>
+            <div class="cats" id="heroCats"></div>
+        </div>
+    </section>
+
+    <div class="wrap">
+        <div class="section-head">
+            <h2 id="secTitle">最新发布</h2>
+            <a class="more" id="secMore" href="goodsList.html"><span>查看全部</span><i data-icon="chevron"></i></a>
+        </div>
+        <div class="grid" id="goodsContainer"></div>
+        <div class="cta"><a class="btn btn-glass btn-lg" href="publish.html">我也有闲置要出</a></div>
+    </div>
+</main>
+<div id="siteFooter"></div>
+<script src="js/app.js?v=55"></script>
+<script>
+    App.mountLayout('home');
+
+    // 分类入口
+    document.getElementById('heroCats').innerHTML = Object.keys(App.CATEGORIES).map(function (k) {
+        var c = App.CATEGORIES[k];
+        return '<a class="cat-chip glass" href="goodsList.html?category=' + k + '">' + c.icon + ' ' + c.name + '</a>';
+    }).join('');
+
+    var container = document.getElementById('goodsContainer');
+    var loadedList = null;
+    var saved = App.getPageState('home');
+
+    function renderHomeList(list) {
+        loadedList = list;
+        if (typeof searching !== 'undefined' && searching) return;      // 正在看搜索结果时，不打断
+        container.innerHTML = list.length
+            ? list.map(App.cardHtml).join('')
+            : App.emptyHtml('📦', '这里还空着，发一件闲置开个头吧', '<a class="btn" href="publish.html">发布物品</a>');
+    }
+
+    /* ---------- 实时搜索：结果就地替换“最新发布” ---------- */
+    var qEl = document.getElementById('q');
+    var titleEl = document.getElementById('secTitle');
+    var moreEl = document.getElementById('secMore');
+    var wrapEl = document.getElementById('searchWrap');
+    var searching = false;      // 是否处于搜索结果视图
+    var homeY = null;           // 开始搜索前的滚动位置，清空后回到这里
+    var curQ = '';
+    var resultList = null, resultTotal = 0;
+    var searchRid = 0;
+
+    function setHead(q, total) {
+        var moreT = moreEl.querySelector('span');
+        if (q) {
+            titleEl.innerHTML = '搜索结果<span class="sec-sub">' + (total == null ? '' : '共 ' + total + ' 件') + '</span>';
+            moreT.textContent = '在全部闲置中查看';
+            moreEl.setAttribute('href', 'goodsList.html?name=' + encodeURIComponent(q));
+        } else {
+            titleEl.textContent = '最新发布';
+            moreT.textContent = '查看全部';
+            moreEl.setAttribute('href', 'goodsList.html');
+        }
+    }
+    function listHtml(list, q) {
+        return list.length ? list.map(App.cardHtml).join('')
+            : App.emptyHtml('🔍', '没有找到「' + App.esc(q) + '」相关的闲置，换个关键词试试');
+    }
+    function headerH() { var h = document.getElementById('siteHeader'); return h ? h.offsetHeight : 72; }
+
+    function enterSearch() {
+        if (searching) return;
+        searching = true;
+        if (homeY == null) homeY = window.scrollY;
+        // 把搜索框滚到顶栏下方，给联想和结果留出空间
+        var top = wrapEl.getBoundingClientRect().top + window.scrollY - headerH() - 14;
+        if (top > window.scrollY) window.scrollTo({top: top, behavior: 'smooth'});
+    }
+    function leaveSearch() {
+        if (!searching) return;
+        searching = false;
+        searchRid++;
+        curQ = '';
+        resultList = null;
+        setHead('');
+        App.swapHtml(container, loadedList ? listHtml(loadedList) : '');
+        var y = homeY;
+        homeY = null;
+        if (y != null) window.scrollTo({top: y, behavior: 'smooth'});
+    }
+    function runSearch(q) {
+        if (!q) return leaveSearch();
+        enterSearch();
+        if (q === curQ) return;
+        curQ = q;
+        var my = ++searchRid;
+        App.api('/goods/list', {params: {name: q, pageNum: 1, pageSize: 12}}).then(function (res) {
+            if (my !== searchRid || !searching) return;
+            resultList = res.data.list || [];
+            resultTotal = res.data.total || 0;
+            setHead(q, resultTotal);
+            App.swapHtml(container, listHtml(resultList, q));
+        }).catch(function (err) {
+            if (my !== searchRid || !searching) return;
+            App.swapHtml(container, App.emptyHtml('📡', App.esc(err.message)));
+        });
+    }
+
+    var ls = App.liveSearch(qEl, wrapEl, {onQuery: runSearch, onSubmit: function () { qEl.blur(); }});
+    document.getElementById('homeSearch').addEventListener('submit', function (e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        ls.close();
+        runSearch(qEl.value.trim());
+    });
+
+    App.onLeave(function () {
+        if (loadedList) App.setPageState('home', {
+            list: loadedList, y: window.scrollY, rev: App.rev(),
+            q: searching ? curQ : '', homeY: homeY, results: searching ? resultList : null, total: resultTotal
+        });
+    });
+
+    if (saved && saved.list) {
+        var mainEl = document.querySelector('main');
+        if (mainEl) mainEl.classList.add('is-restored');
+        container.classList.add('no-img-fade');
+        renderHomeList(saved.list);
+        if (saved.q && saved.results) {          // 带着搜索结果离开的：原样还原
+            qEl.value = saved.q;
+            searching = true; curQ = saved.q; homeY = saved.homeY; resultList = saved.results; ls.reset(saved.q);
+            resultTotal = saved.total || saved.results.length;
+            setHead(saved.q, resultTotal);
+            container.innerHTML = listHtml(saved.results, saved.q);
+        }
+        if (App.isBack() && saved.y) window.scrollTo(0, saved.y);
+        // 每次回到首页都在后台核对一次：有变化（别人上下架 / 自己刚改过）才重绘，没变化不动画面
+        App.api('/goods/list', {params: {pageNum: 1, pageSize: 8}}).then(function (res) {
+            var fresh = res.data.list || [];
+            if (JSON.stringify(fresh) === JSON.stringify(loadedList)) return;
+            var paint = function () { renderHomeList(fresh); };
+            // 卡片正被转场用作落点时先别替换，等动画播完
+            if (document.documentElement.classList.contains('vt')) setTimeout(paint, 700); else paint();
+        }).catch(function () {});
+    } else {
+        container.innerHTML = App.skeletons(8);
+        App.api('/goods/list', {params: {pageNum: 1, pageSize: 8}}).then(function (res) {
+            renderHomeList(res.data.list || []);
+        }).catch(function (err) {
+            container.innerHTML = App.emptyHtml('📡', App.esc(err.message));
+        });
+    }
+</script>
+</body>
+</html>
