@@ -776,6 +776,12 @@ main .auth.no-enter { animation: none; }
     transition: opacity .2s var(--ease-out), transform .28s var(--ease-out), visibility 0s .28s;
 }
 .suggest.is-open { opacity: 1; visibility: visible; pointer-events: auto; transform: none; transition-delay: 0s; }
+/* 列表页联想面板提升至 body，确保与主页搜索联想使用同一层级和真实背景模糊 */
+.suggest-portal {
+    position: fixed; z-index: 90; left: 0; right: auto; top: 0; width: min(400px, calc(100vw - 32px));
+    -webkit-backdrop-filter: blur(40px) saturate(200%);
+    backdrop-filter: blur(40px) saturate(200%);
+}
 .filter-search-wrap .suggest { left: auto; right: 0; width: min(400px, calc(100vw - 32px)); top: calc(100% + 12px); }
 .sg-label { padding: 8px 12px 4px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--label-3); }
 .sg-item { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 6px 12px; border-radius: 20px; color: var(--label); transition: background .15s; }
