@@ -384,9 +384,14 @@ button { -webkit-appearance: none; appearance: none; }
 }
 
 
-.skeleton { height: 330px; border-radius: 28px; background: linear-gradient(100deg, var(--fill) 30%, var(--fill-hi) 50%, var(--fill) 70%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+/* 骨架屏：同一道渐变画在 4 倍宽的伪元素上，整体平移 −50%（正好一个周期，首尾无缝）。
+   只做 transform（合成线程 / GPU）；以前是动 background-position，每帧都要整块重绘 */
+.skeleton { position: relative; overflow: hidden; height: 330px; border-radius: 28px; }
+.skeleton::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 400%; pointer-events: none; will-change: transform;
+    background: linear-gradient(100deg, var(--fill) 30%, var(--fill-hi) 50%, var(--fill) 70%); background-size: 50% 100%;
+    animation: shimmer 1.4s linear infinite; }
 .skeleton-row { height: 100px; border-radius: 26px; }
-@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes shimmer { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
 
 .empty { grid-column: 1 / -1; padding: 72px 20px; text-align: center; color: var(--label-2); }
 .empty-icon { display: grid; place-items: center; width: 88px; height: 88px; margin: 0 auto 16px; border-radius: 50%; font-size: 40px; line-height: 1; }
@@ -675,7 +680,7 @@ body { animation: page-in .45s var(--ease-out); }
 @keyframes pop-out { to { opacity: 0; transform: scale(.94); } }
 
 /* 骨架屏淡入 */
-.skeleton { animation: shimmer 1.4s linear infinite, fade-in .4s; }
+.skeleton { animation: fade-in .4s; }
 
 /* 内容区转场（保持顶栏与底栏在真实 DOM 层，背景模糊永不消失） */
 main.page-out { opacity: 0; transform: translateY(-4px); transition: opacity .14s ease-in, transform .14s ease-in; }
@@ -695,7 +700,7 @@ main.page-in-pop { animation: page-pop-in .18s var(--ease-out) both; }
 .waterfall .skeleton { width: 100%; }
 .waterfall .empty { width: 100%; }
 .wf-status { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; margin: 32px auto 0; font-size: 14px; color: var(--label-2); text-align: center; }
-.wf-spinner { width: 18px; height: 18px; border: 2px solid var(--separator); border-top-color: var(--tint); border-radius: 50%; animation: wf-spin .75s linear infinite; }
+.wf-spinner { will-change: transform; width: 18px; height: 18px; border: 2px solid var(--separator); border-top-color: var(--tint); border-radius: 50%; animation: wf-spin .75s linear infinite; }
 @keyframes wf-spin { to { transform: rotate(360deg); } }
 @media (max-width: 720px) {
     .waterfall { gap: 12px; }
@@ -851,3 +856,6 @@ html.vt .tabbar { view-transition-name: nav-bot; }
 }
 ::view-transition-old(nav-top), ::view-transition-old(nav-bot) { display: none; }
 ::view-transition-new(nav-top), ::view-transition-new(nav-bot) { animation: none; width: 100%; height: 100%; object-fit: fill; }
+
+/* 常驻、长期运动的滑块 / 指示器：提前放进合成层，滑动时不再临时提升（短生命周期的动画浏览器会自动提升） */
+.nav-ind, .seg-thumb { will-change: transform; }
