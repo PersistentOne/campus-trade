@@ -651,12 +651,11 @@
         return pageCache[url];
     }
 
-    var lastTab = 'list';
     function activeOf(u) {
         var f = (u.pathname.split('/').pop() || 'index.html').replace(/\.html?$/, '');
-        if (f === 'goodsDetail') return lastTab;
+        // 商品详情属于“全部闲置”，编辑物品属于“发布”：打开卡片 / 点编辑时导航胶囊跟着滑过去，返回时再滑回来
+        if (f === 'goodsDetail') return /[?&]edit=1/.test(u.search || '') ? 'publish' : 'list';
         var t = {index: 'home', goodsList: 'list', publish: 'publish', personal: 'me'}[f] || '';
-        if (t) lastTab = t;
         return t;
     }
 
@@ -1218,6 +1217,6 @@
         toast: toast, confirm: confirmBox, liveSearch: liveSearch, swapHtml: swapHtml, hilite: hilite, mountLayout: mountLayout, pulse: pulse, loc: loc, countTo: countTo, go: go, pill: pill, removeRow: removeRow, initSegmented: initSegmented,
         isBack: function () { return navType === 'pop'; }, setPageState: function (k, v) { pageStates[k] = v; }, getPageState: function (k) { return pageStates[k]; },
         onLeave: function (fn) { leaveHook = fn; }, prevPath: function () { return navIdx > 0 ? paths[navIdx - 1] : ''; },
-        activeTab: function () { return lastTab; }, rev: function () { return dataRev; }, bump: function () { dataRev++; }
+        activeTab: function () { return activeOf(loc()); }, rev: function () { return dataRev; }, bump: function () { dataRev++; }
     };
 })(window);

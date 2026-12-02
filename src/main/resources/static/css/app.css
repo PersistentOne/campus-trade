@@ -705,7 +705,7 @@ main.page-in-pop { animation: page-pop-in .18s var(--ease-out) both; }
 }
 
 /* ---------- 滑动高亮块：分类筛选 / 分页 ---------- */
-.pill-ind { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 999px; pointer-events: none; opacity: 0;
+.pill-ind { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 999px; pointer-events: none; opacity: 0; will-change: transform;
     background: linear-gradient(180deg, var(--tint-hi), var(--tint));
     box-shadow: 0 4px 12px rgba(0, 113, 227, .3), inset 0 1px 0 rgba(255, 255, 255, .4);
     transition: transform .55s var(--ease-spring), width .55s var(--ease-spring), height .3s, opacity .25s; }
