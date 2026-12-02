@@ -689,23 +689,24 @@
 
     var navIdx = 0, paths = [loc().pathname + loc().search], navType = 'push', pageStates = {}, leaveHook = null;
 
-    function swapPage(doc, u, mode, hero, y) {
+    function swapPage(doc, u, mode, hero, y, idx) {
         if (leaveHook) { try { leaveHook(); } catch (e) {} leaveHook = null; }
         if (mode === 'push') {
             navIdx++; paths.length = navIdx; paths[navIdx] = u.pathname + u.search; navType = 'push';
         } else if (mode === 'replace') {
             paths[navIdx] = u.pathname + u.search;
         } else {
-            if (navIdx > 0) navIdx--;
+            if (typeof idx === 'number' && idx >= 0 && paths[idx] !== undefined) navIdx = idx;   // 按历史项里记的序号还原：多步后退 / 前进也不会错位
+            else if (navIdx > 0) navIdx--;
             paths[navIdx] = u.pathname + u.search;
             navType = 'pop';
         }
         var cur = document.querySelector('main'), next = doc.querySelector('main');
         if (mode === 'push') {
-            try { history.replaceState({y: w.scrollY}, ''); } catch (e) { /* ignore */ }
-            history.pushState({y: 0}, '', DEMO ? '#' + u.pathname + u.search : u.href);
+            try { history.replaceState({y: w.scrollY, i: navIdx - 1}, ''); } catch (e) { /* ignore */ }
+            history.pushState({y: 0, i: navIdx}, '', DEMO ? '#' + u.pathname + u.search : u.href);
         } else if (mode === 'replace') {
-            history.replaceState({y: 0}, '', DEMO ? '#' + u.pathname + u.search : u.href);
+            history.replaceState({y: 0, i: navIdx}, '', DEMO ? '#' + u.pathname + u.search : u.href);
         }
         document.title = doc.title || document.title;
         if (document.body) document.body.classList.add('spa-nav');
@@ -845,7 +846,7 @@
             var doc = new DOMParser().parseFromString(html, 'text/html');
             if (!doc.querySelector('main')) throw new Error('no main');
             var apply = function () {
-                var p = swapPage(doc, u, opt.pop ? 'none' : opt.replace || opt.boot ? 'replace' : 'push', hero, opt.y);
+                var p = swapPage(doc, u, opt.pop ? 'none' : opt.replace || opt.boot ? 'replace' : 'push', hero, opt.y, opt.idx);
                 if (authMorph) {
                     var na = document.querySelector('.auth');
                     if (na) { na.style.viewTransitionName = 'auth'; na.setAttribute('data-vt', '1'); na.classList.add('no-enter'); }
@@ -870,7 +871,8 @@
         if (!eligible(a)) return;
         e.preventDefault();
         if (a.hasAttribute('data-history-back') && navIdx > 0) {
-            history.back();
+            var n = parseInt(a.getAttribute('data-history-back'), 10);
+            history.go(n < 0 ? Math.max(n, -navIdx) : -1);     // 值为负数 = 一次退回多步（跳过同一商品的详情 / 编辑页）
             return;
         }
         go(a.getAttribute('href'), {src: a});
@@ -897,7 +899,7 @@
     document.addEventListener('touchstart', prefetch, {passive: true});
     document.addEventListener('focusin', prefetch);
     w.addEventListener('popstate', function (e) {
-        go(loc().href, {pop: true, y: e.state && e.state.y});
+        go(loc().href, {pop: true, y: e.state && e.state.y, idx: e.state && e.state.i});
     });
     try { history.scrollRestoration = 'manual'; } catch (e) { /* ignore */ }
 
@@ -1217,6 +1219,15 @@
         toast: toast, confirm: confirmBox, liveSearch: liveSearch, swapHtml: swapHtml, hilite: hilite, mountLayout: mountLayout, pulse: pulse, loc: loc, countTo: countTo, go: go, pill: pill, removeRow: removeRow, initSegmented: initSegmented,
         isBack: function () { return navType === 'pop'; }, setPageState: function (k, v) { pageStates[k] = v; }, getPageState: function (k) { return pageStates[k]; },
         onLeave: function (fn) { leaveHook = fn; }, prevPath: function () { return navIdx > 0 ? paths[navIdx - 1] : ''; },
+        // 这件商品的“来路”：向前回溯，跳过同一商品的详情 / 编辑页，返回 {path, steps}（steps = 要退几步；没有来路则 steps 为 0）。
+        // viewOk：编辑页回详情时，紧邻的上一条若正是这件商品的详情页，就只退这一步
+        origin: function (id, viewOk) {
+            var re = new RegExp('goodsDetail\\.html\\?(?:[^#]*&)?id=' + encodeURIComponent(String(id)).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:&|$)');
+            var j = navIdx - 1;
+            if (viewOk && j >= 0 && paths[j] && re.test(paths[j]) && !/[?&]edit=1/.test(paths[j])) return {path: paths[j], steps: 1};
+            while (j >= 0 && paths[j] && re.test(paths[j])) j--;
+            return j >= 0 && paths[j] ? {path: paths[j], steps: navIdx - j} : {path: '', steps: 0};
+        },
         activeTab: function () { return activeOf(loc()); }, rev: function () { return dataRev; }, bump: function () { dataRev++; }
     };
 })(window);
